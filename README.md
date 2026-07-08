@@ -85,3 +85,70 @@ Deploy đã chạy đến bước cuối nhưng `exited 2` với:
 - ceph nodes: OK toàn bộ
 
 → Xem `docs/troubleshooting.md` mục "Deploy thất bại lần cuối" để biết bước điều tra tiếp theo.
+
+## Tóm tắt báo cáo đồ án
+
+Repo này là sản phẩm của đồ án môn **NT533.Q12 - Hệ tính toán phân bố**
+(GVHD: Lê Anh Tuấn), đề tài **"Triển khai hệ thống Private Cloud với
+OpenStack High Availability"**, nhóm 7. Thời gian thực hiện: 15/10/2025 – 28/12/2025.
+
+**Thành viên nhóm**:
+
+| STT | Họ tên | MSSV | Ghi chú |
+|---|---|---|---|
+| 1 | Hoàng Xuân Đồng | 23520297 | Trưởng nhóm |
+| 2 | Trần Thanh Hùng | 23520580 | Thành viên |
+| 3 | Nguyễn Thái Bảo Châu | 23520173 | Thành viên |
+
+**Mục tiêu**: thiết kế và triển khai hạ tầng Cloud-Native kết hợp
+Infrastructure as a Service (OpenStack HA + Ceph) với Container as a
+Service (Kubernetes/K3s), chứng minh tính khả thi của mô hình IaaS làm
+nền cho CaaS.
+
+**Kiến trúc tổng thể** (chi tiết hơn bảng ở trên):
+- **Kết nối**: các thành viên không cùng lớp mạng LAN nên dùng **OpenVPN
+  TAP (Layer 2)** làm backbone, bridge các node như cùng 1 segment vật lý.
+- **Control Plane (HA)**: 3 controller — MariaDB Galera, RabbitMQ cluster,
+  Memcached, HAProxy + Keepalived (VIP) đứng trước Keystone/Nova/Neutron/
+  Glance/Cinder/Horizon.
+- **Compute Plane**: 2 node chạy KVM (nova-compute) + Neutron agent, nhận
+  lệnh qua RabbitMQ.
+- **Storage Plane**: 3 node Ceph (MON/MGR/OSD), cấp block storage qua RBD
+  cho Cinder/Glance/Nova.
+- **Container Layer (CaaS)**: cụm K3s (1 master + 1 worker) chạy trên
+  chính các instance OpenStack, minh họa lớp CaaS phía trên IaaS.
+
+**Kịch bản kiểm thử & kết quả**:
+1. **OpenStack core**: `openstack service/server/network/endpoint list` —
+   toàn bộ dịch vụ lõi hoạt động tốt.
+2. **HA failover**: tắt node controller đang giữ VIP → Keepalived chuyển
+   VIP sang controller còn lại gần như ngay lập tức, Horizon/API không
+   gián đoạn; khi node cũ quay lại, VIP trở về vị trí ban đầu.
+3. **Ceph storage**: cluster ở `HEALTH_WARN` (do latency qua VPN hybrid,
+   1/3 MON tạm down + cảnh báo dung lượng đĩa) nhưng toàn bộ PG vẫn
+   `active+clean`; tạo volume Cinder từ Ceph thành công (boot-from-volume
+   hoạt động ổn định).
+4. **Kubernetes (K3s)**: worker join thành công vào master, cả 2 node
+   `Ready`.
+5. **Cloud-native**: deploy Nginx trên K3s, expose qua NodePort, mở
+   Security Group tương ứng trên Horizon, truy cập được từ Internet/LAN
+   ngoài.
+6. **Phân quyền**: tạo user/project mới qua Horizon, đăng nhập và thao
+   tác tài nguyên (security group, keypair, network, instance) bằng tài
+   khoản non-admin thành công.
+
+**Kết quả đạt được**: triển khai hoàn toàn tự động hóa qua Kolla-Ansible,
+HA control-plane hoạt động đúng thiết kế (failover VIP không gián đoạn
+dịch vụ), tích hợp Ceph RBD ổn định, vận hành được K3s trên nền OpenStack,
+quy hoạch mạng tách biệt rõ ràng (management/tunnel/external).
+
+**Hạn chế**: chưa stress-test với quy mô lớn (>50 instance) do giới hạn
+phần cứng; nested virtualization (K3s trong VM OpenStack) làm tăng
+latency mạng; chưa có giám sát tập trung (Prometheus/Grafana) cho
+Ceph/RabbitMQ.
+
+**Hướng phát triển**: Ceph cache tiering (SSD write-back), auto-scaling
+Kubernetes worker qua Heat/Magnum, WAF + TLS cho endpoint public, pipeline
+CI/CD (Jenkins/GitLab CI), và mở rộng HA sang cả Ceph/Compute plane.
+
+
