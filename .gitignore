@@ -1,0 +1,11 @@
+*.log
+*.retry
+.DS_Store
+__pycache__/
+*.pem
+*.key
+id_rsa*
+
+# Không commit config Kolla/Ceph thật (chứa password, keyring, FSID thật)
+/etc-kolla-config/
+*.keyring

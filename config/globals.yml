@@ -1,0 +1,35 @@
+# =============================================================================
+# globals.yml — CÁC SETTING QUAN TRỌNG cần có (không phải file đầy đủ)
+# Copy phần cần thiết vào /etc/kolla/globals.yml thực tế của bạn.
+# KHÔNG commit globals.yml thật (chứa thông tin nhạy cảm) vào repo public.
+# =============================================================================
+
+# --- Base ---
+kolla_base_distro: "ubuntu"
+openstack_release: "2025.1"
+kolla_internal_vip_address: "192.168.1.200"
+network_mtu: 1450   # VPN overhead (hybrid LAN+VPN cluster)
+
+# --- Ceph Integration ---
+ceph_cluster_fsid: "b4bd4b26-d2b5-11f0-bc2c-bc2411149b90"
+ceph_mon_hosts:
+  - 192.168.1.44
+  - 192.168.1.46
+  - 192.168.1.221
+glance_backend_ceph: "yes"
+cinder_backend_ceph: "yes"
+nova_backend_ceph: "yes"
+
+# --- Cinder HA + Ceph coordination (bắt buộc khi dùng multiple cinder-volume) ---
+enable_redis: "yes"
+cinder_cluster_name: "ceph"
+
+# --- Network — KHÔNG set interface chung, dùng per-host trong inventory ---
+# Xem config/multinode: mỗi node set riêng qua network_interface /
+# neutron_external_interface. KHÔNG set neutron_external_interface global ở
+# đây để tránh nhầm lẫn / conflict.
+neutron_plugin_agent: "openvswitch"
+
+# --- Podman/Docker collection dependency ---
+# Yêu cầu: ansible-galaxy collection install containers.podman ansible.utils
+#          ansible.posix community.general community.docker
